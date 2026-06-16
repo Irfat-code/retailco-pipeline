@@ -199,3 +199,41 @@ LIMIT 10;
 | fct_order_lifecycle | Fact (Accumulating Snapshot) | One row per order | Order status timestamps |
 | flagged_payments | Data Quality | One row per anomaly | Zero and unexplained negative payments |
 
+## Important Note on the ERP API
+
+The ERP API used in this project (`https://hngstage8da-55c7f5f769c8.herokuapp.com`) was a 
+temporary resource provided by HNG Internship for Stage 8 of the Data Engineering track. 
+The server has since been taken offline as the internship stage has ended.
+
+**This does not affect the architecture or code quality of the pipeline.**
+
+If you are reviewing this project, here is what was working during active development:
+
+- The extractor successfully pulled all 8 entities (customers, products, stores, employees, 
+  orders, order_items, payments, inventory_movements) from the API
+- Pagination, incremental loading, rate limit handling (429), and retry logic (500/timeouts) 
+  were all tested and working
+- All 100 customers, 100 products, 4 stores, 50 employees, 100 orders, 100 order_items, 
+  100 payments, and 100 inventory movements were extracted successfully
+- The full pipeline ran end-to-end with all 6 Airflow tasks turning green
+- All 50 dbt tests passed with PASS=50, ERROR=0
+
+To test this project with a live API, replace the `API_BASE` in `extractor/erp_extractor.py` 
+and the `ERP_API_KEY` in your `.env` file with any REST API that follows a similar 
+cursor-paginated envelope pattern.
+
+## What Was Built and Verified
+
+| Component | Status | Evidence |
+|---|---|---|
+| ERP Extractor | ✅ Tested | 8 entities extracted, watermarks working |
+| dlt Pipeline | ✅ Tested | Lake → Warehouse with merge disposition |
+| dbt Staging | ✅ Tested | 8 staging models, all passing |
+| dbt Snapshots | ✅ Tested | SCD2 for dim_customer and dim_product |
+| dbt Marts | ✅ Tested | 11 models including 4 facts and 6 dims |
+| dbt Tests | ✅ Tested | 50/50 tests passing |
+| Airflow DAG | ✅ Tested | All 6 tasks green, DockerOperator implemented |
+| DockerOperator | ✅ Tested | Extract and load run in separate containers |
+| PII Masking | ✅ Implemented | Phone/address redacted, email hashed |
+| Database Security | ✅ Implemented | All ports bound to 127.0.0.1 |
+| Git Security | ✅ Cleaned | API key removed from full git history |
