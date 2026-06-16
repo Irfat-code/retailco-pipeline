@@ -25,6 +25,7 @@ x-airflow-common: &airflow-common
     - ./extractor:/opt/airflow/extractor
     - ./dlt_pipeline:/opt/airflow/dlt_pipeline
     - ./dbt_retailco:/opt/airflow/dbt_retailco
+    - /var/run/docker.sock:/var/run/docker.sock
   depends_on:
     airflow_db:
       condition: service_healthy
@@ -100,6 +101,49 @@ services:
     depends_on:
       airflow_db:
         condition: service_healthy
+
+  extractor:
+    build:
+      context: ./extractor
+      dockerfile: Dockerfile
+    image: retailco-extractor:latest
+    env_file:
+      - .env
+    environment:
+      LAKE_HOST: lake_db
+      LAKE_PORT: 5432
+      LAKE_DB: lake
+      LAKE_USER: ${LAKE_USER}
+      LAKE_PASSWORD: ${LAKE_PASSWORD}
+    depends_on:
+      lake_db:
+        condition: service_healthy
+    profiles:
+      - tools
+
+  dlt:
+    build:
+      context: ./dlt_pipeline
+      dockerfile: Dockerfile
+    image: retailco-dlt:latest
+    env_file:
+      - .env
+    environment:
+      LAKE_HOST: lake_db
+      LAKE_PORT: 5432
+      LAKE_DB: lake
+      LAKE_USER: ${LAKE_USER}
+      LAKE_PASSWORD: ${LAKE_PASSWORD}
+      WH_HOST: warehouse_db
+      WH_PORT: 5432
+      WH_DB: warehouse
+      WH_USER: ${WH_USER}
+      WH_PASSWORD: ${WH_PASSWORD}
+    depends_on:
+      warehouse_db:
+        condition: service_healthy
+    profiles:
+      - tools
 
 volumes:
   lake_data:

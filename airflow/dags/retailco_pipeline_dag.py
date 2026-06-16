@@ -1,13 +1,14 @@
 """
 RetailCo End-to-End Pipeline DAG
-Task order (strictly enforced via >>):
-  extract → load → dbt_snapshot → dbt_staging → dbt_marts → dbt_test
+Uses DockerOperator for extract and load tasks so Airflow
+stays as a pure orchestrator — heavy work runs in separate containers.
+Task order: extract → load → dbt_snapshot → dbt_staging → dbt_marts → dbt_test
 """
-import sys
 from datetime import datetime, timedelta
 from airflow import DAG
-from airflow.operators.python_operator import PythonOperator
-from airflow.operators.bash_operator import BashOperator
+from airflow.providers.docker.operators.docker import DockerOperator
+from airflow.operators.bash import BashOperator
+from docker.types import Mount
 
 DBT_DIR = '/opt/airflow/dbt_retailco'
 
@@ -21,22 +22,6 @@ default_args = {
     'email_on_failure': False,
 }
 
-
-def run_extraction_task(**context):
-    sys.path.insert(0, '/opt/airflow/extractor')
-    try:
-        from erp_extractor import run_extraction
-        run_extraction(**context)
-    except ImportError:
-        pass
-
-
-def run_dlt_task(**context):
-    sys.path.insert(0, '/opt/airflow/dlt_pipeline')
-    from lake_to_warehouse import run_dlt_pipeline
-    run_dlt_pipeline(**context)
-
-
 with DAG(
     dag_id='retailco_pipeline',
     default_args=default_args,
@@ -48,17 +33,49 @@ with DAG(
     tags=['retailco', 'stage8'],
 ) as dag:
 
-    extract = PythonOperator(
+    # DockerOperator spins up a fresh container just for extraction
+    # Airflow is just the orchestrator — it doesn't do the heavy work
+    extract = DockerOperator(
         task_id='extract_from_erp',
-        python_callable=run_extraction_task,
-        op_kwargs={'execution_date': '{{ ds }}'},
+        image='retailco-extractor:latest',
+        command='python erp_extractor.py',
+        network_mode='retailco-pipeline_default',
+        auto_remove='success',
+        environment={
+            'ERP_API_KEY': '{{ var.value.erp_api_key }}',
+            'LAKE_HOST': 'lake_db',
+            'LAKE_PORT': '5432',
+            'LAKE_DB': 'lake',
+            'LAKE_USER': 'lake_user',
+            'LAKE_PASSWORD': 'lake_pass',
+        },
+        mount_tmp_dir=False,
     )
 
-    load = PythonOperator(
+    # DockerOperator spins up a fresh container just for dlt loading
+    load = DockerOperator(
         task_id='load_lake_to_warehouse',
-        python_callable=run_dlt_task,
+        image='retailco-dlt:latest',
+        command='python lake_to_warehouse.py',
+        network_mode='retailco-pipeline_default',
+        auto_remove='success',
+        environment={
+            'LAKE_HOST': 'lake_db',
+            'LAKE_PORT': '5432',
+            'LAKE_DB': 'lake',
+            'LAKE_USER': 'lake_user',
+            'LAKE_PASSWORD': 'lake_pass',
+            'WH_HOST': 'warehouse_db',
+            'WH_PORT': '5432',
+            'WH_DB': 'warehouse',
+            'WH_USER': 'wh_user',
+            'WH_PASSWORD': 'wh_pass',
+        },
+        mount_tmp_dir=False,
     )
 
+    # dbt runs inside the Airflow container via BashOperator
+    # This is fine because dbt is lightweight and stateless
     dbt_snapshot = BashOperator(
         task_id='dbt_snapshot',
         bash_command=f'cd {DBT_DIR} && dbt snapshot --profiles-dir .',
@@ -79,4 +96,5 @@ with DAG(
         bash_command=f'cd {DBT_DIR} && dbt test --profiles-dir .',
     )
 
+    # Strict linear dependency
     extract >> load >> dbt_snapshot >> dbt_staging >> dbt_marts >> dbt_test
