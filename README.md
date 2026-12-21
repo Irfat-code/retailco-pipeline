@@ -16,7 +16,7 @@ retailco-pipeline/
 ├── design/
 │   ├── bus_matrix.md            # Kimball bus matrix
 │   ├── erd.md                   # Warehouse ERD
-│   ├── erd.png                  # Visual ERD diagram
+│   ├── erd_1.png, erd_2.png     # Visual ERD diagrams
 │   └── architecture.md          # Architecture diagram
 ├── init_scripts/
 │   └── lake_init.sql            # Creates raw schema + watermarks table
@@ -143,7 +143,7 @@ SELECT dc.segment,
        SUM(fs.net_revenue) / COUNT(DISTINCT fs.order_id) AS avg_order_value
 FROM raw_marts.fct_sales fs
 JOIN raw_marts.dim_customer dc
-  ON dc.customer_sk = fs.customer_sk AND dc.is_current = true
+  ON dc.customer_sk = fs.customer_sk  -- segment at the time of the sale
 GROUP BY dc.segment
 ORDER BY total_revenue DESC;
 ```
@@ -177,7 +177,7 @@ SELECT dp.product_name, dp.category,
        SUM(fs.quantity) AS units_sold
 FROM raw_marts.fct_sales fs
 JOIN raw_marts.dim_product dp
-  ON dp.product_sk = fs.product_sk AND dp.is_current = true
+  ON dp.product_sk = fs.product_sk  -- category at the time of the sale
 GROUP BY dp.product_name, dp.category
 ORDER BY total_revenue DESC
 LIMIT 10;

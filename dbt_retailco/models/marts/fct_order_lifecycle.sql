@@ -42,7 +42,9 @@ select
 from with_timestamps wt
 left join {{ ref('dim_customer') }} dc
     on dc.customer_id = wt.customer_id
-    and dc.is_current = true
+    -- customer version at the time the order was created (see fct_sales)
+    and wt.created_at >= dc.join_valid_from
+    and wt.created_at < coalesce(dc.valid_to, '9999-12-31'::timestamptz)
 left join {{ ref('dim_store') }} ds
     on ds.store_id = wt.store_id
 left join {{ ref('dim_employee') }} de

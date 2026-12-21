@@ -21,7 +21,9 @@ left join {{ ref('stg_orders') }} o
     on o.order_id = p.order_id
 left join {{ ref('dim_customer') }} dc
     on dc.customer_id = p.customer_id
-    and dc.is_current = true
+    -- customer version at the time of payment (see fct_sales)
+    and coalesce(p.paid_at, p.created_at) >= dc.join_valid_from
+    and coalesce(p.paid_at, p.created_at) < coalesce(dc.valid_to, '9999-12-31'::timestamptz)
 left join {{ ref('dim_store') }} ds
     on ds.store_id = o.store_id
 left join {{ ref('dim_payment_method') }} dpm
