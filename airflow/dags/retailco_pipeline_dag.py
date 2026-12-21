@@ -4,6 +4,7 @@ Uses DockerOperator for extract and load tasks so Airflow
 stays as a pure orchestrator — heavy work runs in separate containers.
 Task order: extract → load → dbt_snapshot → dbt_staging → dbt_marts → dbt_test
 """
+import os
 from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.providers.docker.operators.docker import DockerOperator
@@ -33,6 +34,9 @@ with DAG(
     tags=['retailco', 'stage8'],
 ) as dag:
 
+    # credentials come from the .env file (docker-compose passes them into the airflow container)
+    # instead of being typed into the DAG
+
     # DockerOperator spins up a fresh container just for extraction
     # Airflow is just the orchestrator — it doesn't do the heavy work
     extract = DockerOperator(
@@ -46,8 +50,11 @@ with DAG(
             'LAKE_HOST': 'lake_db',
             'LAKE_PORT': '5432',
             'LAKE_DB': 'lake',
-            'LAKE_USER': 'lake_user',
-            'LAKE_PASSWORD': 'lake_pass',
+        },
+        # private_environment isn't shown in the Airflow UI, unlike environment
+        private_environment={
+            'LAKE_USER': os.environ['LAKE_USER'],
+            'LAKE_PASSWORD': os.environ['LAKE_PASSWORD'],
         },
         mount_tmp_dir=False,
     )
@@ -63,13 +70,15 @@ with DAG(
             'LAKE_HOST': 'lake_db',
             'LAKE_PORT': '5432',
             'LAKE_DB': 'lake',
-            'LAKE_USER': 'lake_user',
-            'LAKE_PASSWORD': 'lake_pass',
             'WH_HOST': 'warehouse_db',
             'WH_PORT': '5432',
             'WH_DB': 'warehouse',
-            'WH_USER': 'wh_user',
-            'WH_PASSWORD': 'wh_pass',
+        },
+        private_environment={
+            'LAKE_USER': os.environ['LAKE_USER'],
+            'LAKE_PASSWORD': os.environ['LAKE_PASSWORD'],
+            'WH_USER': os.environ['WH_USER'],
+            'WH_PASSWORD': os.environ['WH_PASSWORD'],
         },
         mount_tmp_dir=False,
     )

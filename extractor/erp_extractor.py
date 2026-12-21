@@ -93,9 +93,10 @@ def fetch_with_retry(url: str, params: dict, max_retries: int = 5) -> dict:
             resp.raise_for_status()
             return resp.json()
 
-        except requests.exceptions.Timeout:
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            # dropped connections are just as temporary as timeouts, so retry those too
             delay = base_delay * (2 ** attempt)
-            logger.warning(f"Timeout. Backoff {delay}s")
+            logger.warning(f"{type(e).__name__}. Backoff {delay}s")
             time.sleep(delay)
 
     raise Exception(f"Failed after {max_retries} attempts: {url}")
